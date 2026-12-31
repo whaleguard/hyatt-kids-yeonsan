@@ -1,7 +1,11 @@
-# 하얏트 플레이스 키즈 연산 (제안용 시안)
+# 키즈 연산
 
-기획·운영 주식회사 고래등. 호텔과 협의 전인 시안이며 공식 호텔 사이트가 아닙니다.
-시연판이라 예약은 보는 사람의 브라우저에만 저장됩니다. 사진과 영상은 AI로 만든 연출 이미지입니다.
+호텔 단체 체험 예약 홈페이지. 화면(HTML), `api.php`(PHP 8.3), MariaDB.
 
-- 고객 화면: https://whaleguard.github.io/hyatt-kids-yeonsan/
-- 관리자 화면: https://whaleguard.github.io/hyatt-kids-yeonsan/#admin
+- 글과 화면 구성은 `tools/build.py`에 있다. 고친 뒤 `python3 tools/build.py`를 돌려 나온 `.html`까지 함께 올린다. `.html`은 직접 고치지 않는다.
+- 요금, 타임, 프로그램, 물놀이 시작일은 `data.json` 하나. 화면과 서버가 같은 값을 쓴다. 고친 뒤 build.py를 돌린다.
+- 모양은 `css/site.css`, 움직임은 `js/app.js`, 서버와 주고받기는 `js/store.js`, 서버는 `api.php`, 표는 `server/schema.sql`.
+- github.io 에서는 서버가 없어 `js/demo.js`가 같은 규칙을 그 브라우저 안에서만 흉내 낸다. `api.php`의 규칙을 바꾸면 함께 고친다.
+- 비밀값은 서버의 `config.local.php`에만 둔다. 이 저장소는 공개다.
+- 적립률과 호텔 할인율은 관리자 > 설정에서 바꾼다.
+- 시키지 않은 안내 문구를 화면에 넣지 않는다. 후기는 이용을 마친 회원 것만 올린다.
