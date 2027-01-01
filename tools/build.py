@@ -3,7 +3,7 @@
 import json, pathlib, html, hashlib
 R = pathlib.Path(__file__).resolve().parent.parent
 D = json.loads((R/'data.json').read_text())
-V = hashlib.sha1(b''.join((R/f).read_bytes() for f in ('css/site.css','js/store.js','js/app.js','js/demo.js','data.json'))).hexdigest()[:8]
+V = hashlib.sha1(b''.join((R/f).read_bytes() for f in ('css/site.css','js/store.js','js/app.js','data.json'))).hexdigest()[:8]
 won = lambda n: f'{n:,}원'
 PG = [('pool','물놀이와 도시락'),('birthday','어린이집 생일잔치'),('wedding','미니웨딩'),('fashion','나도 패션왕'),('magic','꼬마 마술학교'),('graduation','호텔 졸업식')]
 MENU = [('about','소개',[('about','시설과 단독 이용'),('floor3','3층 놀이터')]),
@@ -24,11 +24,11 @@ def head(me):
 FOOT = '''<footer><b>키즈 연산</b><div><p>주식회사 고래등 | 대표 최진희 | 사업자등록번호 181-87-02614 | 통신판매업신고 제2022-서울강서-0848호</p><p>서울특별시 강서구 마곡중앙1로 10, 8층 809호(마곡동, 한일노벨리아)</p><p>전화 <a href="tel:1551-1649">1551-1649</a> | 이메일 <a href="mailto:whaleno1@naver.com">whaleno1@naver.com</a></p></div><ul><li><a href="about.html">소개</a></li><li><a href="programs.html">프로그램</a></li><li><a href="meal.html">식사</a></li><li><a href="guide.html">이용 안내</a></li><li><a href="booking.html">예약</a></li><li><a href="way.html">오시는 길</a></li><li><a href="terms.html">이용약관</a></li><li><a href="privacy.html"><strong>개인정보 처리방침</strong></a></li><li><a href="admin.html">관리자</a></li></ul></footer>'''
 def page(k, title, body, desc='', cls='', foot=True):
     t = '키즈 연산' if k == 'index' else f'{title} | 키즈 연산'
-    (R/f'{k}.html').write_text(f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{t}</title><meta name="description" content="{desc or title}"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap"><link rel="stylesheet" href="css/site.css?{V}"></head><body data-p="{k}" class="{cls}">
+    (R/f'{k}.html').write_text(f'''<!doctype html><html lang="ko"><head><meta charset="utf-8"><script>if(location.hostname.endsWith("github.io"))location.replace("https://kids.busanon.com/"+location.pathname.split("/").pop()+location.search+location.hash)</script><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>{t}</title><meta name="description" content="{desc or title}"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;700;800;900&display=swap"><link rel="stylesheet" href="css/site.css?{V}"></head><body data-p="{k}" class="{cls}">
 {head(k)}
 <main>{body}</main>
 {FOOT if foot else ''}
-<script>if(location.hostname.endsWith("github.io"))document.write('<script src="js/demo.js?{V}"><\\/script>')</script><script src="js/store.js?{V}"></script><script>window.VER="{V}"</script><script src="js/app.js?{V}"></script></body></html>
+<script src="js/store.js?{V}"></script><script>window.VER="{V}"</script><script src="js/app.js?{V}"></script></body></html>
 ''')
 def ban(media, h, p, tag='h1', cls='', extra=''): return f'<section class="ban {cls}">{media}<div class="t"><{tag}>{h}</{tag}><p>{p}</p>{extra}</div></section>'
 def sum4(*a): return '<dl class="sum4">'+''.join(f'<div><dt>{x}</dt><dd>{y}</dd></div>' for x,y in a)+'</dl>'
