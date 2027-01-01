@@ -20,7 +20,7 @@ fail() { echo "$C" > "$ST/failed"; log "설치 안 함 ${C:0:7}: $*"; exit 1; }
 ! git -C "$REPO" ls-tree -r "$C" | grep -qvE '^100(644|755) ' || fail "특수 파일이 들어 있습니다."
 git -C "$REPO" archive --format=tar "$C" | tar xf - -C "$T" || fail "코드를 풀지 못했습니다."
 [ -f "$T/index.html" ] && [ -f "$T/api.php" ] && [ ! -e "$T/config.local.php" ] || fail "키즈 연산 코드가 아닙니다."
-php -n -l "$T/api.php" >/dev/null 2>&1 || fail "문법 오류"
+php -l "$T/api.php" >/dev/null 2>&1 || fail "문법 오류"
 # 화면에 필요한 것만 옮긴다 (server, tools 는 웹에 두지 않음)
 rm -rf "$NEW"; mkdir "$NEW"; cp "$T"/*.html "$T/api.php" "$T/data.json" "$NEW/"; cp -r "$T/css" "$T/js" "$T/img" "$NEW/"; rm -f "$NEW/js/demo.js"; cp "$CONF" "$NEW/config.local.php"
 echo "${C:0:7} $(date '+%F %T')" > "$NEW/version.txt"

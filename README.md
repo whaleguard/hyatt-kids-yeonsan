@@ -9,3 +9,4 @@
 - 비밀값은 서버의 `config.local.php`에만 둔다. 이 저장소는 공개다.
 - 적립률과 호텔 할인율은 관리자 > 설정에서 바꾼다.
 - 시키지 않은 안내 문구를 화면에 넣지 않는다. 후기는 이용을 마친 회원 것만 올린다.
+- 실제 주소는 https://kids.busanon.com (room06). `main`에 올리면 2분 안에 서버의 `/usr/local/sbin/kids-pull`이 설치한다. 결과는 `/version.txt`. `server/` 안의 파일은 자동으로 바뀌지 않아 서버에서 `server/install.sh room06`을 다시 실행해야 한다.
