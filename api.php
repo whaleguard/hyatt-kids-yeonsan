@@ -55,9 +55,13 @@ function tel(string $t): void { if (!preg_match('/^[0-9+\- ]{9,20}$/', $t)) no('
 function newpw($a, $b): string { $a = (string)$a; if (mb_strlen($a) < 8 || strlen($a) > 200) no('비밀번호는 8자 이상으로 정해 주세요.'); if ($a !== (string)$b) no('비밀번호 두 칸이 서로 다릅니다.'); return password_hash($a, PASSWORD_ARGON2ID); }
 
 /* 예약 내용 확인. 금액은 화면이 보낸 값을 쓰지 않고 여기서 계산한다 */
-/* 수영과 식사 상품에서 고르는 식사와 간식. p가 있으면 어린이 한 명마다 더함 */
+/* 수영과 식사는 식사를 고르고 간식을 더할 수 있다(p는 어린이 한 명마다 더함). 수영과 간식은 값이 정해진 간식 하나가 들어 있다 */
 function food(array $v, string $pack): array {
-    global $D; $r = ['meal' => '', 'snack' => '', 'p' => 0, 'q' => false]; if ($pack !== 'swim') return $r;
+    global $D; $r = ['meal' => '', 'snack' => '', 'p' => 0, 'q' => false]; if ($pack === 'snack') {
+        $x = array_column(array_filter($D['snack'], fn($m) => $m['p'] > 0), null, 'n')[(string)($v['snack'] ?? '')] ?? null; if (!$x) no('간식을 골라 주세요.');
+        $r['snack'] = $x['n']; return $r;
+    }
+    if ($pack !== 'swim') return $r;
     foreach (['meal' => '식사를 골라 주세요.', 'snack' => '간식을 확인해 주세요.'] as $k => $msg) {
         $n = (string)($v[$k] ?? ''); if ($k === 'snack' && $n === '') continue;
         $x = array_column($D[$k], null, 'n')[$n] ?? null; if (!$x) no($msg); $r[$k] = $n; $r['p'] += $x['p'] ?? 0; if (($x['p'] ?? 1) === 0) $r['q'] = true; /* p가 0이면 금액 상담 */
@@ -75,7 +79,7 @@ function booking(array $v): array {
     if ($kids < 1 || $kids > $D['maxKids']) no("한 타임은 어린이 {$D['maxKids']}명까지입니다.");
     if ($tea < 1 || $tea > 20) no('인솔교사 수를 적어 주세요.');
     $p = array_column($D['pack'], null, 'k')[$v['pack'] ?? ''] ?? null; $g = array_column($D['prog'], null, 'n')[$v['prog'] ?? ''] ?? null;
-    if ($p && $p['k'] === 'swim') $g = ['n' => $p['n']]; /* 7층 프로그램이 없는 상품 */
+    if ($p && in_array($p['k'], ['swim', 'snack'], true)) $g = ['n' => $p['n']]; /* 7층 프로그램이 없는 상품 */
     if (!$p || !$g) no('패키지와 프로그램을 골라 주세요.');
     if ($p['k'] !== 'in' && $d < $D['poolFrom']) no('이 날짜에는 수영장을 쓸 수 없습니다.');
     $name = s($v, 'name', 40); $tl = s($v, 'tel', 20); if ($name === '') no('담당자를 적어 주세요.'); tel($tl);
