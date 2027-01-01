@@ -57,7 +57,7 @@ const booking = async () => {
   <form id="bf" class="f" novalidate>
   <fieldset class="w2"><legend>패키지</legend>${D.pack.map(p => `<label class="ck"><input type="radio" name="pack" value="${p.k}"><span><b>${p.n}</b> ${price(p)}<br>${p.d}</span></label>`).join('')}<p class="cap" id="pn" hidden>이 날짜에는 수영장이 쉬어서 실내 DAY만 됩니다.</p></fieldset>
   <fieldset class="w2" id="ml"><legend>식사</legend><div class="f">${D.meal.map((m, i) => `<label class="ck"><input type="radio" name="meal" value="${m.n}"${i ? '' : ' checked'}><span>${m.n}${m.p ? ' ' + won(m.p) + ' 추가' : ''}</span></label>`).join('')}</div></fieldset>
-  ${D.snack.length ? `<label class="w2" id="nl">간식<select name="snack"><option value="">안 고름</option>${D.snack.map(m => `<option value="${m.n}">${m.n}${m.p ? ', 한 명 ' + won(m.p) + ' 추가' : ''}</option>`).join('')}</select></label>` : ''}
+  ${D.snack.length ? `<label class="w2" id="nl">간식<select name="snack"><option value="">안 고름</option>${D.snack.map(m => `<option value="${m.n}">${m.n}, ${m.p ? '한 명 ' + won(m.p) + ' 추가' : '금액 상담'}</option>`).join('')}</select></label>` : ''}
   <label class="w2" id="pl">7층 프로그램<select name="prog">${progs}</select></label>
   <label>어린이 수<input name="kids" type="number" min="1" max="${D.maxKids}" required inputmode="numeric"></label><label>인솔교사 수<input name="teachers" type="number" min="1" max="20" required inputmode="numeric"></label>
   <label class="w2">아이들 나이<select name="age">${['만 3세', '만 4세', '만 5세', '초등 저학년', '여러 나이 함께'].map(a => `<option>${a}</option>`).join('')}</select></label>
@@ -78,7 +78,7 @@ const booking = async () => {
     const sw = F.pack.value === 'swim'; $('#pl').hidden = sw; $('#ml').hidden = !sw; if ($('#nl')) $('#nl').hidden = !sw; if (V.date && shown !== F.pack.value) slots();
     const v = get(), p = D.pack.find(x => x.k === v.pack), ev = D.ev.filter(e => v.events.includes(e.n)), k = +v.kids || 0, fd = sw ? [D.meal.find(m => m.n === v.meal), D.snack.find(m => m.n === v.snack)].filter(Boolean) : [], t = (p.p + fd.reduce((a, m) => a + (m.p || 0), 0)) * k + ev.reduce((a, e) => a + e.p, 0), use = Math.min(+v.use || 0, t), g = p.k === 'swim' ? {} : D.prog.find(x => x.n === v.prog);
     $('#sd').innerHTML = (V.slot ? `${day(V.date)}<br>${D.slot[V.slot].n} ${hour(V.slot, v.pack)}` : '날짜와 타임을 골라 주세요') + (k ? `<br>${p.n} ${k}명` : '') + (fd.length ? '<br>' + fd.map(m => m.n).join(', ') : '');
-    $('#st').textContent = p.p || t ? won(t - use) : '금액 상담'; const n = [g.q, !p.p && `${p.n} 금액은 상담 뒤 안내`, ev.some(e => !e.p) && '마술 공연비는 견적으로 안내', use && `포인트 ${num(use)} 사용`].filter(Boolean); $('#sq').textContent = n.join(', ');
+    $('#st').textContent = p.p || t ? won(t - use) : '금액 상담'; const n = [g.q, ...fd.filter(m => m.p === 0).map(m => `${m.n} 금액은 상담 뒤 안내`), !p.p && `${p.n} 금액은 상담 뒤 안내`, ev.some(e => !e.p) && '마술 공연비는 견적으로 안내', use && `포인트 ${num(use)} 사용`].filter(Boolean); $('#sq').textContent = n.join(', ');
   };
   const cal = () => {
     $('#mt').textContent = `${M.getFullYear()}년 ${M.getMonth() + 1}월`; $('#pv').disabled = M <= first; $('#nx').disabled = M >= last;

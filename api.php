@@ -57,10 +57,10 @@ function newpw($a, $b): string { $a = (string)$a; if (mb_strlen($a) < 8 || strle
 /* 예약 내용 확인. 금액은 화면이 보낸 값을 쓰지 않고 여기서 계산한다 */
 /* 수영과 식사 상품에서 고르는 식사와 간식. p가 있으면 어린이 한 명마다 더함 */
 function food(array $v, string $pack): array {
-    global $D; $r = ['meal' => '', 'snack' => '', 'p' => 0]; if ($pack !== 'swim') return $r;
+    global $D; $r = ['meal' => '', 'snack' => '', 'p' => 0, 'q' => false]; if ($pack !== 'swim') return $r;
     foreach (['meal' => '식사를 골라 주세요.', 'snack' => '간식을 확인해 주세요.'] as $k => $msg) {
         $n = (string)($v[$k] ?? ''); if ($k === 'snack' && $n === '') continue;
-        $x = array_column($D[$k], null, 'n')[$n] ?? null; if (!$x) no($msg); $r[$k] = $n; $r['p'] += $x['p'] ?? 0;
+        $x = array_column($D[$k], null, 'n')[$n] ?? null; if (!$x) no($msg); $r[$k] = $n; $r['p'] += $x['p'] ?? 0; if (($x['p'] ?? 1) === 0) $r['q'] = true; /* p가 0이면 금액 상담 */
     }
     return $r;
 }
@@ -80,7 +80,7 @@ function booking(array $v): array {
     if ($p['k'] !== 'in' && $d < $D['poolFrom']) no('이 날짜에는 수영장을 쓸 수 없습니다.');
     $name = s($v, 'name', 40); $tl = s($v, 'tel', 20); if ($name === '') no('담당자를 적어 주세요.'); tel($tl);
     $ev = array_values(array_filter($D['ev'], fn($e) => in_array($e['n'], (array)($v['events'] ?? []), true)));
-    $total = ($p['p'] + food($v, $p['k'])['p']) * $kids + array_sum(array_column($ev, 'p')); $quote = !$p['p'] || !empty($g['q']) || in_array(0, array_column($ev, 'p'), true);
+    $fd = food($v, $p['k']); $total = ($p['p'] + $fd['p']) * $kids + array_sum(array_column($ev, 'p')); $quote = !$p['p'] || $fd['q'] || !empty($g['q']) || in_array(0, array_column($ev, 'p'), true);
     $use = (int)($v['use'] ?? 0); if ($use < 0 || $use > $total) no('쓸 포인트를 확인해 주세요.');
     return ['date' => $d, 'slot' => $sl, 'kids' => $kids, 'teachers' => $tea, 'age' => s($v, 'age', 20), 'pack' => $p['k'], 'prog' => $g['n'], 'events' => json_encode(array_column($ev, 'n'), JSON_UNESCAPED_UNICODE), 'name' => $name, 'tel' => $tl, 'memo' => s($v, 'memo', 500), 'total' => $total, 'quote' => (int)$quote, 'use_pt' => $use, 'pay' => $total - $use];
 }
