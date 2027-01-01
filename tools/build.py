@@ -5,7 +5,7 @@ R = pathlib.Path(__file__).resolve().parent.parent
 D = json.loads((R/'data.json').read_text())
 V = hashlib.sha1(b''.join((R/f).read_bytes() for f in ('css/site.css','js/store.js','js/app.js','data.json'))).hexdigest()[:8]
 won = lambda n: f'{n:,}원'
-PG = [('pool','물놀이와 도시락'),('birthday','어린이집 생일잔치'),('wedding','미니웨딩'),('fashion','나도 패션왕'),('magic','꼬마 마술학교'),('graduation','호텔 졸업식')]
+PG = [('pool','물놀이 DAY'),('swim','수영과 식사만'),('birthday','어린이집 생일잔치'),('wedding','미니웨딩'),('fashion','나도 패션왕'),('magic','꼬마 마술학교'),('graduation','호텔 졸업식')]
 MENU = [('about','소개',[('about','시설과 단독 이용'),('floor3','3층 놀이터')]),
  ('programs','프로그램',PG),('meal','식사',[]),
  ('guide','이용 안내',[('guide#time','시간표'),('guide#fee','요금'),('guide#bring','준비물'),('guide#rain','비 오는 날'),('guide#qa','자주 묻는 질문'),('benefits','회원 혜택'),('reviews','이용 후기')]),
@@ -37,12 +37,14 @@ def play(h, media, li, cls=''): return f'<section class="s up"><h2>{h}</h2><div 
 def side(h, p, media, cls='', extra=''): return f'<section class="s up side {cls}"><div><h2>{h}</h2>{"".join(f"<p>{x}</p>" for x in p)}{extra}</div><figure>{media}</figure></section>'
 def tri(*c): return '<section class="s up"><div class="tri">'+''.join(f'<div><h3>{h}</h3>'+('<ul>'+''.join(f'<li>{x}</li>' for x in b)+'</ul>' if isinstance(b,list) else f'<p>{b}</p>')+'</div>' for h,b in c)+'</div></section>'
 def qa(l, h='자주 묻는 질문', id=''): return f'<section class="s up qa"{f' id="{id}"' if id else ""}><h2>{h}</h2><div class="q">'+''.join(f'<details{" open" if i==0 else ""}><summary>{a}</summary><p>{b}</p></details>' for i,(a,b) in enumerate(l))+'</div></section>'
-TH = {'pool':'pool','birthday':'bday-p','wedding':'wedding','fashion':'fashion','magic':'magic','graduation':'grad'}
+TH = {'pool':'pool','swim':'hero-p','birthday':'bday-p','wedding':'wedding','fashion':'fashion','magic':'magic','graduation':'grad'}
 def more(ks): N=dict(PG); return '<section class="s up"><h2>함께하면 좋은 다른 프로그램</h2><div class="more">'+''.join(f'<a href="{k}.html">{img(TH[k],N[k])}<b>{N[k]}</b></a>' for k in ks)+'</div></section>'
 def go(h, prog='', pack=''):
     q = '&'.join(x for x in (f'prog={prog}' if prog else '', f'pack={pack}' if pack else '') if x)
     return f'<section class="go"><h2>{h}</h2><a class="btn" href="booking.html{"?"+q if q else ""}">날짜 고르기</a></section>'
-P39, P29 = won(D['pack'][0]['p']), won(D['pack'][1]['p'])
+PK = {p['k']: p for p in D['pack']}
+price = lambda p: won(p['p']) if p['p'] else '금액 상담'
+P39, P29, PSW = price(PK['pool']), price(PK['in']), price(PK['swim'])
 
 # ───────── 메인
 T = '''<div class="hero" id="hero"></div>
@@ -51,6 +53,7 @@ T = '''<div class="hero" id="hero"></div>
 <template id="t3"><div class="mag"><div class="t"><h1>수영장을<br>통째로<br>빌렸어요</h1><p>외부인 없이 우리 원만,<br>점심도 풀 옆에서</p><a class="btn" href="booking.html">날짜 보기</a></div><div class="p"><img class="a" src="img/h3a.jpg" alt="선생님과 손잡고 수영장으로 걸어가는 아이들"><img class="b" src="img/h3b.jpg" alt="수건을 두르고 주먹밥을 먹는 아이"><img class="c" src="img/h3c.jpg" alt="물 위의 비치볼"></div></div></template>
 <script>(()=>{let q=+new URLSearchParams(location.search).get('h'),n=1;try{const l=+localStorage.getItem('kh');n=l?[1,2,3].filter(x=>x!==l)[Math.random()*2|0]:1;if(!(q>=1&&q<=3))localStorage.setItem('kh',n)}catch(e){}if(q>=1&&q<=3)n=q;const h=document.getElementById('hero');h.dataset.h=n;document.body.classList.add('h'+n);h.append(document.getElementById('t'+n).content.cloneNode(true))})()</script>'''
 OPT = '<option value="">아직 못 정했어요</option>'+''.join(f'<option>{g["n"]}</option>' for g in D['prog'])
+OPT = OPT.replace('</option><option>', '</option><option value="수영과 식사">수영과 식사만</option><option>', 1)
 HOMEQA = [('물놀이 때 다른 손님도 같이 쓰나요?','아니요. 한 타임에 한 기관만 받습니다. 그 시간에는 수영장과 7층 연회장을 우리 아이들과 선생님만 씁니다.'),
  ('비가 오면 어떻게 하나요?',f'물놀이를 하기 어려운 날에는 실내 DAY로 바꾸거나 다른 날로 옮깁니다. 실내 DAY로 바꾸면 요금도 {P29}으로 바뀝니다.'),
  ('선생님 요금도 있나요?','요금은 어린이 수로 계산합니다. 선생님 식사가 필요하면 예약 메모에 인원을 적어 주세요. 금액을 따로 알려 드립니다.'),
@@ -59,14 +62,15 @@ page('index','키즈 연산', T+f'''
 <form class="find" id="find" action="booking.html"><label>날짜<input type="date" name="date"></label><label>어린이 수<input type="number" name="kids" min="1" max="40" placeholder="예: 24" inputmode="numeric"></label><label>프로그램<select name="prog">{OPT}</select></label><button class="btn">자리 확인</button></form>
 <section class="s intro"><div><h2>한 타임에 한 팀,<br>우리 아이들만 씁니다</h2><ul class="nums"><li><b>40명까지</b>한 타임 어린이</li><li><b>하루 3타임</b>오전 둘, 오후 하나</li><li><b>평일</b>월요일부터 금요일</li></ul><p>유치원, 어린이집, 학원이 호텔 루프탑 수영장과 7층 연회장을 통째로 빌려 쓰는 하루입니다. 물놀이가 끝나면 호텔 주방에서 만든 도시락이 수영장 옆으로 올라옵니다.</p><p style="margin-top:24px"><a class="btn w" href="about.html">시설 둘러보기</a></p></div><figure>{img('poolwide','아무도 없는 넓은 루프탑 수영장과 도시 하늘')}</figure></section>
 <section class="s up"><h2>프로그램</h2><div class="pg">'''+''.join(f'<a href="{k}.html"><figure>{m}</figure><div><h3>{n}</h3><p>{d}</p></div></a>' for k,n,m,d in [
- ('pool','물놀이와 도시락',vid('pool','루프탑 수영장에서 물놀이하는 아이들'),'60분 동안 물에서 놀고, 젖은 머리로 풀 옆에 앉아 도시락을 엽니다.'),
+ ('pool','물놀이 DAY',vid('pool','루프탑 수영장에서 물놀이하는 아이들'),'60분 동안 물에서 놀고, 풀 옆에서 도시락을 먹고, 7층 프로그램까지 이어집니다.'),
  ('birthday','어린이집 생일잔치',img('bday-p','고깔을 쓰고 케이크 앞에 모인 아이들'),'이달의 생일 친구들을 한자리에서 축하합니다.'),
  ('wedding','미니웨딩',img('wedding','꽃길을 걷는 꼬마 신랑과 신부'),'드레스와 턱시도를 입고 친구들이 만든 꽃길을 걷습니다. 예식이 끝나면 그 자리에서 점심을 먹습니다.'),
  ('fashion','나도 패션왕',img('fashion','런웨이를 걷는 아이'),'옷도 역할도 아이가 직접 고릅니다. 음악이 나오면 런웨이로 나갑니다.'),
  ('magic','꼬마 마술학교',img('magic','마술 지팡이를 든 아이들'),'보고, 배우고, 친구 앞에서 해 봅니다.'),
  ('graduation','호텔 졸업식',img('grad','졸업장을 든 아이들'),'학사모를 쓰고 한 명씩 단상에 오릅니다.')])+f'''</div></section>
+<section class="s up side"><div><h2>수영과 식사만<br>해도 됩니다</h2><p>7층 프로그램 없이 물놀이 60분과 식사만 하고 돌아가는 일정입니다. 식사는 한식 도시락, 김밥과 우동, 샌드위치 중에서 고릅니다.</p><p><a class="btn w" href="swim.html">수영과 식사만 보기</a></p></div><figure>{vid('hero','수영장에서 놀고 풀 옆에서 점심을 먹는 아이들')}</figure></section>
 {ban(vid('lunch','풀 옆에 앉아 도시락을 먹는 아이들'),'놀다가 바로 옆에서 점심','호텔 뷔페 주방에서 만든 도시락을 루프탑으로 올립니다','h2','','<a class="btn" href="meal.html">식사 자세히 보기</a>')}
-<section class="s day"><div><h2>하루 일정</h2><ol class="line">'''+''.join(f'<li><b>{a}</b>{b}</li>' for a,b in D['slot']['A']['l'])+f'''</ol><p class="cap">1타임 물놀이 DAY의 순서입니다. <a href="guide.html#time">2타임과 3타임 보기</a></p></div><div><h2>요금</h2><div class="won"><div><b>{P39}</b>물놀이 DAY, 어린이 한 명</div><div><b>{P29}</b>실내 DAY, 어린이 한 명</div></div><p class="cap">식사와 7층 프로그램 하나가 들어 있습니다. <a href="guide.html#fee">들어 있는 것 보기</a></p></div></section>
+<section class="s day"><div><h2>하루 일정</h2><ol class="line">'''+''.join(f'<li><b>{a}</b>{b}</li>' for a,b in D['slot']['A']['l'])+f'''</ol><p class="cap">1타임 물놀이 DAY의 순서입니다. <a href="guide.html#time">2타임과 3타임 보기</a></p></div><div><h2>요금</h2><div class="won"><div><b>{P39}</b>물놀이 DAY, 어린이 한 명</div><div><b>{P29}</b>실내 DAY, 어린이 한 명</div></div><p class="cap">식사와 7층 프로그램 하나가 들어 있습니다. <a href="swim.html">수영과 식사만</a> 고를 수도 있습니다. <a href="guide.html#fee">들어 있는 것 보기</a></p></div></section>
 {ban(img('sand','실내 모래놀이터에서 노는 아이들'),'3층 놀이터','모래놀이터부터 어린이 운전면허까지, 여섯 구역을 준비하고 있습니다','h2','','<a class="btn" href="floor3.html">구역 보기</a>')}
 <section class="s"><div class="intro" style="align-items:center"><div><h2>유치원과 어린이집은<br>회원으로 가입하세요</h2><p class="lead">가입하면 호텔 객실 예약 할인 쿠폰을 바로 드리고, 이용을 마칠 때마다 포인트가 쌓입니다. 쌓인 포인트는 다음 예약에서 돈처럼 씁니다.</p><p style="margin-top:26px;display:flex;gap:10px;flex-wrap:wrap"><a class="btn" href="join.html">회원가입</a><a class="btn w" href="benefits.html">혜택 보기</a></p></div><figure>{img('poolside','풀 옆 식탁에 둘러앉은 선생님과 아이들')}</figure></div></section>
 {qa(HOMEQA)}
@@ -95,20 +99,21 @@ page('floor3','3층 놀이터', ban(img('sand','모래놀이터에서 노는 아
 
 # ───────── 프로그램 목록
 L=[('pool',vid('pool','물놀이하는 아이들'),'60분 물놀이를 하고 풀 옆에서 도시락을 먹습니다. 샤워하고 옷을 갈아입은 뒤 7층 프로그램까지 이어집니다.','루프탑, 물놀이 DAY'),
+ ('swim',vid('hero','물놀이와 풀 옆 점심'),'7층 프로그램 없이 물놀이 60분과 점심만 하고 돌아갑니다. 약 2시간 30분이면 끝납니다.','루프탑, '+PSW),
  ('birthday',vid('bday','생일 케이크 앞의 아이들'),'이달에 태어난 친구들이 주인공입니다. 고깔을 만들고 케이크 앞에서 노래를 부르고 카드를 건넵니다.','7층'),
  ('wedding',vid('wedding','꽃길을 걷는 아이들'),'신랑 신부, 사회자, 꽃을 드는 친구까지 역할을 나눕니다. 예식이 끝나면 하객이 되어 점심을 먹습니다.','7층'),
  ('fashion',vid('fashion','런웨이를 걷는 아이'),'입고 싶은 옷을 고르고 걷는 법을 연습한 다음 음악에 맞춰 무대로 나갑니다.','7층'),
  ('magic',img('magic1','마술을 보는 아이들'),'마술을 보고, 하나를 배워서 친구 앞에서 직접 해 봅니다.','7층, 진행비 견적'),
  ('graduation',img('grad1','졸업 가운을 입은 아이들'),'원에서 하던 졸업식을 호텔 연회장으로 옮깁니다. 입장부터 사진까지 순서를 함께 짭니다.','7층')]
-page('programs','프로그램','<section class="top"><h1>프로그램</h1><p>물놀이 DAY에는 물놀이와 7층 프로그램 하나, 실내 DAY에는 7층 프로그램 하나가 들어 있습니다. 하루에 하나를 고르면 됩니다.</p></section><section class="s" style="padding-top:0"><div class="pl" style="margin:0">'+''.join(f'<a href="{k}.html"><figure>{m}</figure><div><h2>{dict(PG)[k]}</h2><p>{d}</p><p>{w}</p></div><em>자세히 보기</em></a>' for k,m,d,w in L)+'</div></section>'
- '<section class="s up"><h2>우리 반에는 어떤 게 맞을까요</h2><div class="wrap"><table class="tb"><tr><th>이런 날이라면</th><th>프로그램</th><th>아이가 하는 일</th></tr><tr><td>여름 소풍, 물놀이 체험</td><td>물놀이와 도시락</td><td>물에서 놀기, 풀 옆 점심</td></tr><tr><td>월별 생일 모음</td><td>어린이집 생일잔치</td><td>고깔 만들기, 축하 노래, 카드 건네기</td></tr><tr><td>가족, 약속을 배우는 주간</td><td>미니웨딩</td><td>역할 맡기, 꽃길 만들기, 약속 말하기</td></tr><tr><td>발표회, 자신감 키우기</td><td>나도 패션왕</td><td>옷 고르기, 걷기 연습, 무대 서기</td></tr><tr><td>어린이날, 연말 행사</td><td>꼬마 마술학교</td><td>마술 보기, 배우기, 해 보기</td></tr><tr><td>졸업, 수료</td><td>호텔 졸업식</td><td>입장, 졸업장 받기, 사진 찍기</td></tr></table></div></section>'+go('정했으면 날짜를 고르세요'))
+page('programs','프로그램','<section class="top"><h1>프로그램</h1><p>물놀이 DAY에는 물놀이와 7층 프로그램 하나, 실내 DAY에는 7층 프로그램 하나가 들어 있습니다. 수영과 식사만 하고 갈 수도 있습니다.</p></section><section class="s" style="padding-top:0"><div class="pl" style="margin:0">'+''.join(f'<a href="{k}.html"><figure>{m}</figure><div><h2>{dict(PG)[k]}</h2><p>{d}</p><p>{w}</p></div><em>자세히 보기</em></a>' for k,m,d,w in L)+'</div></section>'
+ '<section class="s up"><h2>우리 반에는 어떤 게 맞을까요</h2><div class="wrap"><table class="tb"><tr><th>이런 날이라면</th><th>프로그램</th><th>아이가 하는 일</th></tr><tr><td>여름 소풍, 물놀이 체험</td><td>물놀이 DAY</td><td>물에서 놀기, 풀 옆 점심, 7층 프로그램</td></tr><tr><td>짧게 놀고 점심까지</td><td>수영과 식사만</td><td>물에서 놀기, 풀 옆 점심</td></tr><tr><td>월별 생일 모음</td><td>어린이집 생일잔치</td><td>고깔 만들기, 축하 노래, 카드 건네기</td></tr><tr><td>가족, 약속을 배우는 주간</td><td>미니웨딩</td><td>역할 맡기, 꽃길 만들기, 약속 말하기</td></tr><tr><td>발표회, 자신감 키우기</td><td>나도 패션왕</td><td>옷 고르기, 걷기 연습, 무대 서기</td></tr><tr><td>어린이날, 연말 행사</td><td>꼬마 마술학교</td><td>마술 보기, 배우기, 해 보기</td></tr><tr><td>졸업, 수료</td><td>호텔 졸업식</td><td>입장, 졸업장 받기, 사진 찍기</td></tr></table></div></section>'+go('정했으면 날짜를 고르세요'))
 
 RAIN7='7층 실내에서 하니 비가 와도 순서가 그대로 갑니다. 물놀이 DAY로 예약했다면 물놀이만 빼고 실내 DAY로 바꿀 수 있습니다.'
 WHAT7=['7층 연회장 단독 이용','프로그램 하나 진행','식사(3타임은 간식)','이름표와 단체사진 시간']
 def S7(age='만 3세부터'): return sum4(('장소','7층 연회장'),('시간','약 60분에서 90분'),('나이와 인원',age+', 40명까지'),('식사','그 자리에서 바로'))
 CHG=('물놀이도 같이 할 수 있나요?',f'네. 물놀이 DAY({P39})를 고르면 루프탑 물놀이와 이 프로그램을 하루에 모두 합니다. 이 프로그램만 하면 실내 DAY({P29})입니다.')
 # 물놀이
-page('pool','물놀이와 도시락', ban(vid('pool','루프탑 수영장에서 물놀이하는 아이들'),'물놀이와 도시락','우리 반만 있는 루프탑에서 놀고, 그 옆에서 점심을 먹습니다')+
+page('pool','물놀이 DAY', ban(vid('pool','루프탑 수영장에서 물놀이하는 아이들'),'물놀이 DAY','우리 반만 있는 루프탑에서 놀고, 그 옆에서 점심을 먹습니다')+
  sum4(('장소','호텔 루프탑'),('시간','물놀이 60분, 하루 3타임'),('인원','어린이 40명까지'),('식사','풀 옆 도시락, 3타임은 간식'))+
  flow('하루가 이렇게 흘러갑니다','1타임 기준입니다. 2타임은 7층 프로그램을 먼저 하고 물놀이로 마칩니다. 3타임은 오후에 시작해 점심 대신 간식을 먹습니다.',[
  ('10:00','도착, 안전교육','이름표를 달고 자리에 앉아 물에서 지킬 약속을 배웁니다. 뛰지 않기, 선생님이 부르면 멈추기, 혼자 들어가지 않기.',('h3a','선생님과 손잡고 수영장으로 가는 아이들')),
@@ -122,7 +127,19 @@ page('pool','물놀이와 도시락', ban(vid('pool','루프탑 수영장에서 
  tri(('준비물',['긴팔 래시가드와 수영모','갈아입을 옷과 속옷','큰 수건 한 장','이름 적은 젖은 옷 봉투','물에서 신는 신발']),('포함된 것',['루프탑 수영장 단독 이용','구명조끼','도시락 또는 간식','7층 프로그램 하나','안전교육과 이름표']),('비가 오면',f'천둥, 번개, 강한 바람이 있는 날에는 물에 들어가지 않습니다. 실내 DAY로 바꾸면 요금은 {P29}이 되고, 다른 날로 옮길 수도 있습니다.'))+
  f'<section class="s up"><div class="shots" style="margin:0"><figure>{img("poolside","풀 옆 식탁에 둘러앉아 도시락을 먹는 아이들")}</figure><figure>{img("towel","수건으로 머리를 말리며 간식을 먹는 아이들")}</figure></div></section>'+
  qa([('물을 무서워하는 아이는 어떻게 하나요?','억지로 들어가지 않습니다. 가장자리에서 발만 담그거나 옆에서 비눗방울과 공으로 놀다가, 마음이 바뀌면 그때 들어갑니다.'),('기저귀를 하는 아이도 되나요?','방수 기저귀를 입으면 됩니다. 예약 메모에 인원을 적어 주시면 순서를 짤 때 챙깁니다.'),('구명조끼 크기는 어떻게 고르나요?','예약할 때 적은 나이를 보고 크기를 나눠 준비합니다. 유난히 작거나 큰 아이가 있으면 메모로 알려 주세요.'),('선생님도 물에 들어가나요?','반 아이들을 가장 잘 아는 분이 물 안에 함께 있는 편이 좋습니다. 선생님도 젖어도 되는 옷과 갈아입을 옷을 챙겨 주세요.'),('수영장은 언제 여나요?','2027년 5월부터 받을 예정입니다. 그 전에는 실내 DAY로 예약할 수 있습니다.')])+
- more(['birthday','wedding','fashion'])+go('우리 반 물놀이 날을 정하세요','','pool'))
+ more(['swim','wedding','birthday'])+go('우리 반 물놀이 날을 정하세요','','pool'))
+# 수영과 식사만
+SNACK = ''.join(f'<li>{x["n"]}<small>한 명 {won(x["p"])}</small></li>' for x in D['snack'])
+SW = [(s['n'], s['sw']) for s in D['slot'].values()]
+page('swim','수영과 식사만', ban(vid('hero','수영장에서 놀고 풀 옆에서 점심을 먹는 아이들'),'수영과 식사만','루프탑에서 놀고, 먹고, 돌아갑니다')+
+ sum4(('장소','호텔 루프탑 단독 이용'),('시간','약 2시간 30분'),('인원','어린이 40명까지'),('요금',PSW+(', 어린이 한 명' if PK['swim']['p'] else '')))+
+ '<section class="s"><p class="big">7층 프로그램 없이 물놀이와 식사만 하는 짧은 나들이입니다. 어린 반이 오거나, 다른 일정이 있는 날에 알맞습니다.</p></section>'+
+ '<section class="s up"><h2>시간표</h2><div class="days">'+''.join(f'<div><h3>{n}<span>{x["t"]}</span></h3><ol>'+''.join(f'<li><time>{a}</time>{b}</li>' for a,b in x['l'])+'</ol></div>' for n,x in SW)+'</div></section>'+
+ play('물놀이 60분',img('pool','루프탑 수영장에서 노는 아이들'),[('안전교육 먼저','이름표를 달고 물에서 지킬 약속을 배웁니다. 구명조끼는 저희가 준비합니다.'),('가운데 한 번 쉬기','물을 마시고 화장실에 다녀온 뒤 다시 들어갑니다.'),('우리 반만','물놀이 시간에 다른 기관이나 손님이 들어오지 않습니다.')])+
+ side('식사는 골라 드세요',['예약할 때 셋 중 하나를 고르면 물놀이 시간에 맞춰 풀 옆으로 올립니다. 2타임은 먼저 먹고 잠시 쉰 뒤 물에 들어갑니다.'],img('lunch1','풀 옆에서 도시락을 여는 아이들'),'','<ol class="pick"><li>한식 도시락</li><li>김밥과 우동</li><li>샌드위치와 음료<small>우유나 주스</small></li></ol>')+
+ side('간식을 더할 수도 있어요',['물에서 나오면 금방 배가 고픕니다. 예약할 때 고르면 요금에 더해집니다.'],img('towel','수건을 두르고 간식을 먹는 아이들'),'l','<ol class="pick">'+SNACK+'</ol>')+
+ tri(('준비물',['긴팔 래시가드와 수영모','갈아입을 옷과 속옷','큰 수건 한 장','이름 적은 젖은 옷 봉투','물통']),('포함된 것',['루프탑 수영장 단독 이용','구명조끼','고른 식사','안전교육과 이름표']),('비가 오면',f'물놀이를 할 수 없는 날에는 다른 날로 옮기거나 실내 DAY({P29})로 바꿉니다.'))+
+ qa([('물놀이 DAY와 무엇이 다른가요?',f'물놀이 DAY({P39})에는 미니웨딩이나 마술학교 같은 7층 프로그램 하나가 더 들어 있습니다. 물놀이 시간은 같습니다.'),('나중에 프로그램을 더할 수 있나요?','됩니다. 내 화면에서 예약을 열어 물놀이 DAY로 바꾸면 금액이 다시 계산됩니다.'),('풍선이나 페이스페인팅도 부를 수 있나요?','됩니다. 예약할 때 추가 이벤트에서 고르면 됩니다.')])+more(['pool','wedding','birthday'])+go('물놀이하고 점심 먹는 날을 정하세요','','swim'))
 # 생일
 page('birthday','어린이집 생일잔치', ban(vid('bday','고깔을 쓰고 케이크 앞에서 노래하는 아이들'),'어린이집 생일잔치','이달에 태어난 친구들이 오늘의 주인공입니다')+S7()+
  flow('노래부터 케이크까지','생일인 아이는 한 명이어도 여러 명이어도 됩니다. 축하하는 아이들도 구경만 하지 않도록 저마다 할 일을 줍니다.',[
@@ -184,10 +201,11 @@ page('graduation','호텔 졸업식', ban(img('grad','학사모를 쓴 아이들
 
 # ───────── 식사
 page('meal','식사', ban(vid('hero','수영장에서 놀고 풀 옆에서 점심을 먹는 아이들'),'놀던 자리 옆이<br>점심 자리입니다','호텔 뷔페 주방에서 만들어 루프탑으로 올립니다')+
- sum4(('1타임','풀 옆 도시락'),('2타임','7층에서 바로 식사'),('3타임','간식'),('요금','두 패키지 모두 포함'))+
+ sum4(('1타임','풀 옆 도시락'),('2타임','7층에서 바로 식사'),('3타임','간식'),('요금','모든 패키지에 포함'))+
  '<section class="s"><p class="big">물놀이 뒤에 가장 힘든 일은 젖은 아이들을 데리고 식당까지 가는 것입니다. 그래서 점심이 아이들 쪽으로 옵니다.</p></section>'+
  side('루프탑 도시락',['호텔 뷔페 주방에서 만든 음식을 아이 몫으로 하나씩 담아 올립니다. 물놀이가 끝나는 시간에 맞춰 풀 옆에 놓습니다.','저마다 자기 상자가 있어서 줄을 서거나 덜어 줄 필요가 없습니다. 선생님도 함께 앉아 드실 수 있습니다.'],img('boxes','밥, 불고기, 달걀말이와 과일이 담긴 도시락'))+
  f'<section class="s up"><div class="shots" style="margin:0"><figure>{img("lunch1","풀 옆에서 도시락을 여는 아이들")}</figure><figure>{img("h3b","수건을 두르고 주먹밥을 먹는 아이")}</figure></div></section>'+
+ side('수영과 식사만 할 때는',['짧게 놀고 가는 날에는 한식 도시락, 김밥과 우동, 샌드위치와 음료 중에서 하나를 고릅니다.'],img('poolside','풀 옆 식탁에 둘러앉은 아이들'),'','<p><a class="btn w" href="swim.html">수영과 식사만 보기</a></p>')+
  side('연회장 식사',['미니웨딩과 졸업식, 생일잔치는 끝난 자리에서 바로 먹습니다. 하객이 된 기분으로 둥근 식탁에 둘러앉습니다.','상차림은 인원과 나이에 맞춰 예약을 확정할 때 함께 정합니다.'],img('hallmeal','연회장 둥근 식탁에서 식사하는 아이들'),'l')+
  side('오후에는 간식',['14:30에 시작하는 3타임은 점심을 먹고 오는 시간이라 간식을 냅니다. 물에서 나와 몸을 닦고 먹은 뒤 샤워하러 갑니다.'],img('towel','수건을 두르고 과일을 먹는 아이들'))+
  '<section class="s up"><h2>알레르기는 이렇게 챙깁니다</h2><div class="tri" style="margin-top:28px"><div><h3>예약할 때</h3><p>못 먹는 음식과 인원을 메모에 적습니다. 아이 이름은 적지 않으셔도 됩니다.</p></div><div><h3>확정할 때</h3><p>메뉴를 알려 드리고 바꿔야 할 음식을 함께 확인합니다.</p></div><div><h3>먹기 전에</h3><p>따로 만든 몫은 선생님께 먼저 보여 드리고 아이에게 건넵니다.</p></div></div></section>'+
@@ -197,8 +215,8 @@ page('meal','식사', ban(vid('hero','수영장에서 놀고 풀 옆에서 점�
 SL=''.join(f'<div><h3>{s["n"]}<span>{s["t"]}</span></h3><ol>'+''.join(f'<li><time>{a}</time>{b}</li>' for a,b in s['l'])+'</ol></div>' for s in D['slot'].values())
 EV=''.join(f'<tr><th>{e["n"]}</th><td>{e["d"]}</td><td><b>{won(e["p"]) if e["p"] else "견적"}</b></td></tr>' for e in D['ev'])
 page('guide','이용 안내',f'''<section class="top"><h1>이용 안내</h1><p>시간표와 요금, 챙길 것을 한 화면에 모았습니다. 원에서 안내문을 만들 때 그대로 옮겨 쓰셔도 됩니다.</p></section>
-<section class="s" id="time" style="padding-top:10px"><h2>시간표</h2><p class="lead">물놀이 DAY 기준입니다. 실내 DAY는 물놀이와 샤워 시간을 빼고 7층 프로그램과 식사로 진행합니다.</p><div class="days">{SL}</div></section>
-<section class="s up" id="fee"><h2>요금</h2><div class="wrap"><table class="tb"><tr><th>패키지</th><th>들어 있는 것</th><th>어린이 한 명</th></tr>'''+''.join(f'<tr><th>{p["n"]}</th><td>{p["d"]}</td><td><b>{won(p["p"])}</b></td></tr>' for p in D['pack'])+f'''</table></div><p class="cap">어린이 24명이 물놀이 DAY로 오면 {won(24*D["pack"][0]["p"])}입니다. 마술 진행비와 생일상은 견적으로 따로 알려 드립니다.</p>
+<section class="s" id="time" style="padding-top:10px"><h2>시간표</h2><p class="lead">물놀이 DAY 기준입니다. 실내 DAY는 물놀이와 샤워 시간을 빼고 7층 프로그램과 식사로 진행합니다. <a href="swim.html">수영과 식사만 하는 시간표</a>는 따로 있습니다.</p><div class="days">{SL}</div></section>
+<section class="s up" id="fee"><h2>요금</h2><div class="wrap"><table class="tb"><tr><th>패키지</th><th>들어 있는 것</th><th>어린이 한 명</th></tr>'''+''.join(f'<tr><th>{p["n"]}</th><td>{p["d"]}</td><td><b>{price(p)}</b></td></tr>' for p in D['pack'])+f'''</table></div><p class="cap">수영과 식사에는 간식을 더할 수 있습니다. 한 명에 '''+', '.join(f'{x["n"]} {won(x["p"])}' for x in D['snack'])+f'''입니다.</p><p class="cap">어린이 24명이 물놀이 DAY로 오면 {won(24*D["pack"][0]["p"])}입니다. 마술 진행비와 생일상은 견적으로 따로 알려 드립니다.</p>
 <h2 style="margin-top:64px">추가 이벤트</h2><p class="lead">어떤 프로그램에도 더할 수 있습니다. 한 번 부르는 하루 금액입니다.</p><div class="wrap"><table class="tb">{EV}</table></div></section>
 <section class="s up"><h2>예약은 이렇게 됩니다</h2><div class="play" style="grid-template-columns:1fr 1fr"><figure>{img("lunch","연회장 식탁에 앉은 아이들과 선생님")}</figure><ul><li><h3>1. 날짜와 타임 고르기</h3><p>달력에서 비어 있는 타임을 고르고 인원과 프로그램을 적습니다.</p></li><li><h3>2. 운영팀 확인</h3><p>신청하면 그 타임은 바로 잡힙니다. 내용을 보고 담당 선생님께 전화로 확인합니다.</p></li><li><h3>3. 확정</h3><p>메뉴와 준비물, 버스 시간을 맞추고 확정합니다. 상태는 내 화면에서 볼 수 있습니다.</p></li><li><h3>4. 바꾸기와 취소</h3><p>인원과 날짜는 내 화면에서 바꿉니다. 바꾸면 다시 확인을 거칩니다.</p></li></ul></div></section>
 <section class="s up" id="bring"><h2>준비물</h2><div class="tri" style="margin-top:28px"><div><h3>물놀이 DAY</h3><ul><li>긴팔 래시가드와 수영모</li><li>갈아입을 옷과 속옷</li><li>큰 수건 한 장</li><li>젖은 옷 봉투</li><li>물통</li></ul></div><div><h3>실내 DAY</h3><ul><li>갈아입기 쉬운 옷</li><li>걷기 편한 신발</li><li>고른 프로그램에 맞는 소품</li><li>물통</li></ul></div><div><h3>선생님</h3><ul><li>반별 명단</li><li>평소 먹는 약과 비상 연락처</li><li>젖어도 되는 옷</li><li>알레르기 아이 확인</li></ul></div></div><p class="cap">모든 물건에 이름을 적어 주세요. 구명조끼는 저희가 준비합니다.</p></section>

@@ -6,6 +6,7 @@ const P = document.body.dataset.p, Q = new URLSearchParams(location.search), app
 const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
 const day = s => { const d = new Date(s + 'T00:00'); return `${d.getFullYear()}년 ${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`; };
 const when = t => { const d = new Date(+t); return `${d.getFullYear()}.${d.getMonth() + 1}.${d.getDate()}`; };
+const price = p => p.p ? won(p.p) : '금액 상담', hour = (slot, pack) => pack === 'swim' ? D.slot[slot].sw.t : D.slot[slot].t;
 const ST = { wait: '확인 중', ok: '확정', done: '이용 완료', no: '취소' }, CS = { on: '사용 가능', req: '예약 요청 중', used: '사용 완료' };
 const tag = s => `<span class="tag ${s === 'ok' || s === 'on' ? 'c' : s === 'no' || s === 'used' ? 'x' : ''}">${ST[s] || CS[s]}</span>`;
 let D, SET = { rate: 3, hotel: 10 };
@@ -47,15 +48,17 @@ const booking = async () => {
   const ed = Q.get('edit'); let old = null, draft = {};
   if (ed) { old = (await call('myBookings')).find(b => b.id === ed && 'wait ok'.includes(b.state)); if (!old) { app.innerHTML = '<p class="big">바꿀 수 있는 예약이 아닙니다.</p><p style="margin-top:20px"><a class="btn" href="my.html">내 화면으로</a></p>'; return; } $('#bt').textContent = '예약 바꾸기'; delete taken[old.date + '_' + old.slot]; draft = { ...old }; }
   else { try { draft = JSON.parse(sessionStorage.getItem('kdraft') || '{}'); } catch (e) {} for (const k of ['date', 'kids', 'prog', 'pack']) if (Q.get(k)) { if (k === 'date' && draft.date !== Q.get(k)) draft.slot = ''; draft[k] = Q.get(k); } }
-  const V = { date: '', slot: '', ...draft }; if (V.date && !(open(V.date) || old?.date === V.date)) { if (!old) pop('그 날짜는 예약을 받지 않습니다. 다른 날을 골라 주세요.', true); V.date = V.slot = ''; }
+  const V = { date: '', slot: '', ...draft }; if (V.prog === '수영과 식사') V.pack = 'swim'; if (V.date && !(open(V.date) || old?.date === V.date)) { if (!old) pop('그 날짜는 예약을 받지 않습니다. 다른 날을 골라 주세요.', true); V.date = V.slot = ''; }
   const now = new Date(), last = new Date(now.getFullYear(), now.getMonth() + 12, 1), first = new Date(now.getFullYear(), now.getMonth(), 1);
   let M = V.date ? new Date(V.date + 'T00:00') : new Date(soon() + 'T00:00'); M.setDate(1);
   const S = Object.keys(D.slot), left = s => S.filter(k => !taken[s + '_' + k]).length;
   const progs = D.prog.map(g => `<option value="${g.n}">${g.n}</option>`).join('');
   app.innerHTML = `<div class="cal"><div><div class="ch"><button class="btn m w" type="button" id="pv">이전 달</button><strong id="mt"></strong><button class="btn m w" type="button" id="nx">다음 달</button></div><div class="g" id="g"></div><h3 id="dt" style="margin-top:30px"></h3><div class="sl" id="sl"></div></div>
   <form id="bf" class="f" novalidate>
-  <fieldset class="w2"><legend>패키지</legend>${D.pack.map(p => `<label class="ck"><input type="radio" name="pack" value="${p.k}"><span><b>${p.n}</b> ${won(p.p)}<br>${p.d}</span></label>`).join('')}<p class="cap" id="pn" hidden>이 날짜에는 수영장이 쉬어서 실내 DAY만 됩니다.</p></fieldset>
-  <label class="w2">7층 프로그램<select name="prog">${progs}</select></label>
+  <fieldset class="w2"><legend>패키지</legend>${D.pack.map(p => `<label class="ck"><input type="radio" name="pack" value="${p.k}"><span><b>${p.n}</b> ${price(p)}<br>${p.d}</span></label>`).join('')}<p class="cap" id="pn" hidden>이 날짜에는 수영장이 쉬어서 실내 DAY만 됩니다.</p></fieldset>
+  <fieldset class="w2" id="ml"><legend>식사</legend><div class="f">${D.meal.map((m, i) => `<label class="ck"><input type="radio" name="meal" value="${m.n}"${i ? '' : ' checked'}><span>${m.n}${m.p ? ' ' + won(m.p) + ' 추가' : ''}</span></label>`).join('')}</div></fieldset>
+  ${D.snack.length ? `<label class="w2" id="nl">간식<select name="snack"><option value="">안 고름</option>${D.snack.map(m => `<option value="${m.n}">${m.n}${m.p ? ', 한 명 ' + won(m.p) + ' 추가' : ''}</option>`).join('')}</select></label>` : ''}
+  <label class="w2" id="pl">7층 프로그램<select name="prog">${progs}</select></label>
   <label>어린이 수<input name="kids" type="number" min="1" max="${D.maxKids}" required inputmode="numeric"></label><label>인솔교사 수<input name="teachers" type="number" min="1" max="20" required inputmode="numeric"></label>
   <label class="w2">아이들 나이<select name="age">${['만 3세', '만 4세', '만 5세', '초등 저학년', '여러 나이 함께'].map(a => `<option>${a}</option>`).join('')}</select></label>
   <fieldset class="w2"><legend>추가 이벤트</legend><div class="f">${D.ev.map(e => `<label class="ck"><input type="checkbox" name="events" value="${e.n}"><span>${e.n} ${e.p ? won(e.p) : '견적'}</span></label>`).join('')}</div></fieldset>
@@ -64,16 +67,18 @@ const booking = async () => {
   ${me ? `<label class="w2">포인트 쓰기 (가진 포인트 ${num(me.point + (old?.use || 0))})<input name="use" type="number" min="0" step="1" inputmode="numeric" placeholder="0"></label>` : ''}
   <div class="w2"><div class="sum"><p id="sd"></p><p><strong id="st"></strong><span id="sq"></span></p></div><button class="btn wide" id="ok">${old ? '이대로 바꾸기' : me ? '예약 신청하기' : '로그인하고 신청하기'}</button></div></form></div>`;
   const f = $('#bf'), F = f.elements;
-  for (const k of ['prog', 'kids', 'teachers', 'age', 'name', 'tel', 'memo', 'use']) if (F[k] && V[k] != null && V[k] !== '') F[k].value = V[k];
+  if (D.meal.some(m => m.n === V.meal)) F.meal.value = V.meal;
+  for (const k of ['snack', 'prog', 'kids', 'teachers', 'age', 'name', 'tel', 'memo', 'use']) if (F[k] && V[k] != null && V[k] !== '') F[k].value = V[k];
   if (!F.prog.value) F.prog.selectedIndex = 0; if (!F.age.value) F.age.selectedIndex = 0;
   if (me) { F.name.value ||= me.name; F.tel.value ||= me.tel; } [].concat(V.events || []).forEach(n => { const c = $$('[name=events]', f).find(x => x.value === n); if (c) c.checked = true; });
   (F.pack.value = V.pack || 'pool'); if (!F.pack.value) F.pack.value = 'pool';
   const get = () => ({ ...vals(f), events: $$('[name=events]:checked', f).map(x => x.value), date: V.date, slot: V.slot });
   const sum = () => {
-    const noPool = V.date && V.date < D.poolFrom, r = $$('[name=pack]', f)[0]; r.disabled = noPool; $('#pn').hidden = !noPool; if (noPool && F.pack.value !== 'in') F.pack.value = 'in';
-    const v = get(), p = D.pack.find(x => x.k === v.pack), ev = D.ev.filter(e => v.events.includes(e.n)), k = +v.kids || 0, t = p.p * k + ev.reduce((a, e) => a + e.p, 0), use = Math.min(+v.use || 0, t), g = D.prog.find(x => x.n === v.prog);
-    $('#sd').innerHTML = (V.slot ? `${day(V.date)}<br>${D.slot[V.slot].n} ${D.slot[V.slot].t}` : '날짜와 타임을 골라 주세요') + (k ? `<br>${p.n} ${k}명` : '');
-    $('#st').textContent = won(t - use); const n = [g.q, ev.some(e => !e.p) && '마술 공연비는 견적으로 안내', use && `포인트 ${num(use)} 사용`].filter(Boolean); $('#sq').textContent = n.join(', ');
+    const noPool = V.date && V.date < D.poolFrom, rs = $$('[name=pack]', f); rs.forEach(r => r.disabled = noPool && r.value !== 'in'); $('#pn').hidden = !noPool; if (noPool && F.pack.value !== 'in') F.pack.value = 'in';
+    const sw = F.pack.value === 'swim'; $('#pl').hidden = sw; $('#ml').hidden = !sw; if ($('#nl')) $('#nl').hidden = !sw; if (V.date && shown !== F.pack.value) slots();
+    const v = get(), p = D.pack.find(x => x.k === v.pack), ev = D.ev.filter(e => v.events.includes(e.n)), k = +v.kids || 0, fd = sw ? [D.meal.find(m => m.n === v.meal), D.snack.find(m => m.n === v.snack)].filter(Boolean) : [], t = (p.p + fd.reduce((a, m) => a + (m.p || 0), 0)) * k + ev.reduce((a, e) => a + e.p, 0), use = Math.min(+v.use || 0, t), g = p.k === 'swim' ? {} : D.prog.find(x => x.n === v.prog);
+    $('#sd').innerHTML = (V.slot ? `${day(V.date)}<br>${D.slot[V.slot].n} ${hour(V.slot, v.pack)}` : '날짜와 타임을 골라 주세요') + (k ? `<br>${p.n} ${k}명` : '') + (fd.length ? '<br>' + fd.map(m => m.n).join(', ') : '');
+    $('#st').textContent = p.p || t ? won(t - use) : '금액 상담'; const n = [g.q, !p.p && `${p.n} 금액은 상담 뒤 안내`, ev.some(e => !e.p) && '마술 공연비는 견적으로 안내', use && `포인트 ${num(use)} 사용`].filter(Boolean); $('#sq').textContent = n.join(', ');
   };
   const cal = () => {
     $('#mt').textContent = `${M.getFullYear()}년 ${M.getMonth() + 1}월`; $('#pv').disabled = M <= first; $('#nx').disabled = M >= last;
@@ -81,7 +86,8 @@ const booking = async () => {
     for (let i = 1; i <= n; i++) { const s = iso(new Date(M.getFullYear(), M.getMonth(), i)), o = open(s) || old?.date === s, l = left(s); h += `<button type="button" class="d${o && !l ? ' f' : ''}" data-d="${s}" aria-label="${day(s)}" aria-pressed="${s === V.date}"${o && l ? '' : ' disabled'}>${i}${o ? `<small>${l ? l + '타임' : '마감'}</small>` : ''}</button>`; }
     $('#g').innerHTML = h;
   };
-  const slots = () => { $('#dt').textContent = V.date ? day(V.date) : '날짜를 고르면 타임이 나옵니다'; $('#sl').innerHTML = V.date ? S.map(k => { const x = taken[V.date + '_' + k]; return `<button type="button" data-s="${k}" aria-pressed="${V.slot === k}"${x ? ' disabled' : ''}><span>${D.slot[k].n} ${D.slot[k].t}</span><span>${x ? '마감' : V.slot === k ? '고름' : '비어 있음'}</span></button>`; }).join('') : ''; };
+  let shown = '';
+  const slots = () => { shown = F.pack.value; $('#dt').textContent = V.date ? day(V.date) : '날짜를 고르면 타임이 나옵니다'; $('#sl').innerHTML = V.date ? S.map(k => { const x = taken[V.date + '_' + k]; return `<button type="button" data-s="${k}" aria-pressed="${V.slot === k}"${x ? ' disabled' : ''}><span>${D.slot[k].n} ${hour(k, shown)}</span><span>${x ? '마감' : V.slot === k ? '고름' : '비어 있음'}</span></button>`; }).join('') : ''; };
   $('#pv').onclick = () => { M.setMonth(M.getMonth() - 1); cal(); }; $('#nx').onclick = () => { M.setMonth(M.getMonth() + 1); cal(); };
   $('#g').onclick = e => { const b = e.target.closest('[data-d]'); if (!b || b.disabled) return; if (V.date !== b.dataset.d) V.slot = ''; V.date = b.dataset.d; cal(); slots(); sum(); };
   $('#sl').onclick = e => { const b = e.target.closest('[data-s]'); if (!b || b.disabled) return; V.slot = b.dataset.s; slots(); sum(); };
@@ -96,7 +102,7 @@ const booking = async () => {
 };
 
 /* 내 화면 */
-const bline = b => `${D.slot[b.slot].n} ${D.slot[b.slot].t}, ${D.pack.find(p => p.k === b.pack).n}, ${esc(b.prog)}<br>어린이 ${b.kids}명, 교사 ${b.teachers}명, ${esc(b.age)}${b.events.length ? '<br>추가: ' + b.events.map(esc).join(', ') : ''}${b.memo ? '<br>메모: ' + esc(b.memo) : ''}<br>금액 <b>${won(b.pay)}</b>${b.use ? ` (포인트 ${num(b.use)} 사용)` : ''}${b.quote ? ', 견적 항목은 따로 안내' : ''}`;
+const bline = b => `${D.slot[b.slot].n} ${hour(b.slot, b.pack)}, ${D.pack.find(p => p.k === b.pack).n}${b.pack === 'swim' ? '' : ', ' + esc(b.prog)}${b.meal ? '<br>식사: ' + esc(b.meal) : ''}${b.snack ? '<br>간식: ' + esc(b.snack) : ''}<br>어린이 ${b.kids}명, 교사 ${b.teachers}명, ${esc(b.age)}${b.events.length ? '<br>추가: ' + b.events.map(esc).join(', ') : ''}${b.memo ? '<br>메모: ' + esc(b.memo) : ''}<br>금액 <b>${b.pay || b.use ? won(b.pay) : '상담'}</b>${b.use ? ` (포인트 ${num(b.use)} 사용)` : ''}${b.quote ? ', 견적 항목은 따로 안내' : ''}`;
 const PER = m => `<label>기관 구분<select name="type">${['유치원', '어린이집', '학원', '기타 단체'].map(x => `<option${x === m.type ? ' selected' : ''}>${x}</option>`).join('')}</select></label><label>기관명<input name="org" required maxlength="60" value="${esc(m.org)}"></label><label>담당자<input name="name" required maxlength="40" value="${esc(m.name)}"></label><label>연락처<input name="tel" type="tel" required maxlength="20" value="${esc(m.tel)}"></label><label class="w2">지역<input name="area" maxlength="40" value="${esc(m.area)}"></label>`;
 const PW = '<label class="w2">지금 비밀번호<input name="old" type="password" required autocomplete="current-password"></label><label>새 비밀번호<input name="pw" type="password" required minlength="8" autocomplete="new-password"></label><label>한 번 더<input name="pw2" type="password" required autocomplete="new-password"></label>';
 const tabs = (names, cur) => `<div class="tabs" role="tablist">${Object.entries(names).map(([k, n]) => `<button role="tab" data-t="${k}" aria-selected="${k === cur}">${n}</button>`).join('')}</div>`;

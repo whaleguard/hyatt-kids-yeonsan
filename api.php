@@ -55,6 +55,17 @@ function tel(string $t): void { if (!preg_match('/^[0-9+\- ]{9,20}$/', $t)) no('
 function newpw($a, $b): string { $a = (string)$a; if (mb_strlen($a) < 8 || strlen($a) > 200) no('비밀번호는 8자 이상으로 정해 주세요.'); if ($a !== (string)$b) no('비밀번호 두 칸이 서로 다릅니다.'); return password_hash($a, PASSWORD_ARGON2ID); }
 
 /* 예약 내용 확인. 금액은 화면이 보낸 값을 쓰지 않고 여기서 계산한다 */
+/* 수영과 식사 상품에서 고르는 식사와 간식. p가 있으면 어린이 한 명마다 더함 */
+function food(array $v, string $pack): array {
+    global $D; $r = ['meal' => '', 'snack' => '', 'p' => 0]; if ($pack !== 'swim') return $r;
+    foreach (['meal' => '식사를 골라 주세요.', 'snack' => '간식을 확인해 주세요.'] as $k => $msg) {
+        $n = (string)($v[$k] ?? ''); if ($k === 'snack' && $n === '') continue;
+        $x = array_column($D[$k], null, 'n')[$n] ?? null; if (!$x) no($msg); $r[$k] = $n; $r['p'] += $x['p'] ?? 0;
+    }
+    return $r;
+}
+function savefood(string $id, array $v, string $pack): void { $f = food($v, $pack); q('REPLACE INTO kd_food(id,meal,snack) VALUES(?,?,?)', [$id, $f['meal'], $f['snack']]); }
+const BK = 'SELECT b.*, f.meal, f.snack FROM kd_bookings b LEFT JOIN kd_food f ON f.id=b.id';
 function booking(array $v): array {
     global $D;
     $d = (string)($v['date'] ?? ''); $sl = (string)($v['slot'] ?? ''); $x = DateTimeImmutable::createFromFormat('!Y-m-d', $d);
@@ -64,11 +75,12 @@ function booking(array $v): array {
     if ($kids < 1 || $kids > $D['maxKids']) no("한 타임은 어린이 {$D['maxKids']}명까지입니다.");
     if ($tea < 1 || $tea > 20) no('인솔교사 수를 적어 주세요.');
     $p = array_column($D['pack'], null, 'k')[$v['pack'] ?? ''] ?? null; $g = array_column($D['prog'], null, 'n')[$v['prog'] ?? ''] ?? null;
+    if ($p && $p['k'] === 'swim') $g = ['n' => $p['n']]; /* 7층 프로그램이 없는 상품 */
     if (!$p || !$g) no('패키지와 프로그램을 골라 주세요.');
-    if ($p['k'] === 'pool' && $d < $D['poolFrom']) no('이 날짜에는 물놀이 DAY를 예약할 수 없습니다.');
+    if ($p['k'] !== 'in' && $d < $D['poolFrom']) no('이 날짜에는 수영장을 쓸 수 없습니다.');
     $name = s($v, 'name', 40); $tl = s($v, 'tel', 20); if ($name === '') no('담당자를 적어 주세요.'); tel($tl);
     $ev = array_values(array_filter($D['ev'], fn($e) => in_array($e['n'], (array)($v['events'] ?? []), true)));
-    $total = $p['p'] * $kids + array_sum(array_column($ev, 'p')); $quote = !empty($g['q']) || in_array(0, array_column($ev, 'p'), true);
+    $total = ($p['p'] + food($v, $p['k'])['p']) * $kids + array_sum(array_column($ev, 'p')); $quote = !$p['p'] || !empty($g['q']) || in_array(0, array_column($ev, 'p'), true);
     $use = (int)($v['use'] ?? 0); if ($use < 0 || $use > $total) no('쓸 포인트를 확인해 주세요.');
     return ['date' => $d, 'slot' => $sl, 'kids' => $kids, 'teachers' => $tea, 'age' => s($v, 'age', 20), 'pack' => $p['k'], 'prog' => $g['n'], 'events' => json_encode(array_column($ev, 'n'), JSON_UNESCAPED_UNICODE), 'name' => $name, 'tel' => $tl, 'memo' => s($v, 'memo', 500), 'total' => $total, 'quote' => (int)$quote, 'use_pt' => $use, 'pay' => $total - $use];
 }
@@ -103,16 +115,16 @@ $API = [
             q("UPDATE kd_bookings SET name='탈퇴', tel='', memo='' WHERE mid=?", [$m['id']]); foreach (['coupons', 'points'] as $t) q("DELETE FROM kd_$t WHERE mid=?", [$m['id']]); q('DELETE FROM kd_members WHERE id=?', [$m['id']]); });
         unset($_SESSION['mid'], $_SESSION['v']); return 1; },
 
-    'myBookings' => fn() => array_map('bk', q('SELECT * FROM kd_bookings WHERE mid=? ORDER BY at DESC', [me()['id']])->fetchAll()),
+    'myBookings' => fn() => array_map('bk', q(BK . ' WHERE b.mid=? ORDER BY b.at DESC', [me()['id']])->fetchAll()),
     'book' => fn($v) => tx(function () use ($v) { $m = me(true); $b = booking($v); if ($b['use_pt'] > balance($m['id'])) no('가진 포인트보다 많이 쓸 수 없습니다.');
         if ((int)row("SELECT COUNT(*) c FROM kd_bookings WHERE mid=? AND state='wait'", [$m['id']])['c'] >= 10) no('확인 중인 예약이 10건 있습니다. 확인이 끝난 뒤에 신청해 주세요.');
         $id = 'K' . substr(str_replace('-', '', $b['date']), 2) . $b['slot'] . rid(4); take($b, $id);
         $r = ['id' => $id, 'mid' => $m['id'], 'type' => $m['type'], 'org' => $m['org']] + $b + ['state' => 'wait', 'at' => ms(), 'got' => 0, 'by_who' => ''];
-        q('INSERT INTO kd_bookings(' . implode(',', array_keys($r)) . ') VALUES(' . rtrim(str_repeat('?,', count($r)), ',') . ')', array_values($r)); pt($m['id'], -$b['use_pt'], '예약에 사용 ' . $id); return bk($r); }),
+        q('INSERT INTO kd_bookings(' . implode(',', array_keys($r)) . ') VALUES(' . rtrim(str_repeat('?,', count($r)), ',') . ')', array_values($r)); savefood($id, $v, $b['pack']); pt($m['id'], -$b['use_pt'], '예약에 사용 ' . $id); return bk($r); }),
     'change' => fn($v) => tx(function () use ($v) { $m = me(true); $o = mine((string)($v['id'] ?? ''), $m['id']); if (!in_array($o['state'], ['wait', 'ok'], true)) no('바꿀 수 없는 예약입니다.');
         $b = booking($v); if ($b['use_pt'] > balance($m['id']) + $o['use_pt']) no('가진 포인트보다 많이 쓸 수 없습니다.');
         q('DELETE FROM kd_slots WHERE date=? AND slot=? AND ref=?', [$o['date'], $o['slot'], $o['id']]); take($b, $o['id']); $b['state'] = 'wait';
-        q('UPDATE kd_bookings SET ' . implode('=?,', array_keys($b)) . '=? WHERE id=?', [...array_values($b), $o['id']]); pt($m['id'], $o['use_pt'] - $b['use_pt'], '예약 변경 ' . $o['id']); return bk($b + $o); }),
+        q('UPDATE kd_bookings SET ' . implode('=?,', array_keys($b)) . '=? WHERE id=?', [...array_values($b), $o['id']]); savefood($o['id'], $v, $b['pack']); pt($m['id'], $o['use_pt'] - $b['use_pt'], '예약 변경 ' . $o['id']); return bk($b + $o); }),
     'cancel' => fn($v) => tx(function () use ($v) { $m = me(true); $o = mine((string)($v['id'] ?? ''), $m['id']); if (!in_array($o['state'], ['wait', 'ok'], true)) no('취소할 수 없는 예약입니다.');
         q("UPDATE kd_bookings SET state='no', by_who='기관' WHERE id=?", [$o['id']]); q('DELETE FROM kd_slots WHERE ref=?', [$o['id']]); pt($m['id'], $o['use_pt'], '예약 취소로 돌려받음 ' . $o['id']); return 1; }),
 
@@ -130,7 +142,7 @@ $API = [
     'a.login' => function ($v) { tries('adm' . ip(), 10); $a = row('SELECT * FROM kd_admin WHERE id=1'); if (!$a || !password_verify((string)($v['pw'] ?? ''), $a['hash'])) { tries('adm' . ip(), 10, true); no('비밀번호가 맞지 않습니다.'); } session_regenerate_id(true); $_SESSION['adm'] = substr($a['hash'], -12); return 1; },
     'a.logout' => function () { unset($_SESSION['adm']); return 1; },
     'a.pw' => function ($v) { admin(); tries('admpw' . ip(), 10); $a = row('SELECT * FROM kd_admin WHERE id=1'); if (!password_verify((string)($v['old'] ?? ''), $a['hash'])) { tries('admpw' . ip(), 10, true); no('지금 비밀번호가 맞지 않습니다.'); } $h = newpw($v['pw'] ?? '', $v['pw2'] ?? ''); q('UPDATE kd_admin SET hash=? WHERE id=1', [$h]); $_SESSION['adm'] = substr($h, -12); return 1; },
-    'a.all' => function () { admin(); return ['bookings' => array_map('bk', q('SELECT * FROM kd_bookings ORDER BY date, slot')->fetchAll()), 'members' => array_map('pub', q('SELECT * FROM kd_members ORDER BY at DESC')->fetchAll()), 'coupons' => q('SELECT * FROM kd_coupons ORDER BY at DESC')->fetchAll(), 'reviews' => q('SELECT * FROM kd_reviews ORDER BY at DESC')->fetchAll(), 'blocked' => q("SELECT date, slot FROM kd_slots WHERE state='blocked' AND date>=CURDATE() ORDER BY date, slot")->fetchAll(), 'set' => settings()]; },
+    'a.all' => function () { admin(); return ['bookings' => array_map('bk', q(BK . ' ORDER BY b.date, b.slot')->fetchAll()), 'members' => array_map('pub', q('SELECT * FROM kd_members ORDER BY at DESC')->fetchAll()), 'coupons' => q('SELECT * FROM kd_coupons ORDER BY at DESC')->fetchAll(), 'reviews' => q('SELECT * FROM kd_reviews ORDER BY at DESC')->fetchAll(), 'blocked' => q("SELECT date, slot FROM kd_slots WHERE state='blocked' AND date>=CURDATE() ORDER BY date, slot")->fetchAll(), 'set' => settings()]; },
     'a.state' => fn($v) => tx(function () use ($v) { admin(); $st = (string)($v['state'] ?? ''); $b = row('SELECT * FROM kd_bookings WHERE id=? FOR UPDATE', [(string)($v['id'] ?? '')]); if (!$b || !in_array($st, ['wait' => ['ok', 'no'], 'ok' => ['done', 'no']][$b['state']] ?? [], true)) no('바꿀 수 없는 예약입니다.');
         $m = row('SELECT id FROM kd_members WHERE id=? FOR UPDATE', [$b['mid']]); $got = 0;
         if ($st === 'ok') q("UPDATE kd_slots SET state='ok' WHERE ref=?", [$b['id']]);
